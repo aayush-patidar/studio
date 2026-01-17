@@ -52,8 +52,8 @@ service cloud.firestore {
       // A teacher can read any student's report.
       allow get: if isOwner(userId) || isTeacher();
       
-      // No list access needed as reports are fetched by UID.
-      allow list: if false;
+      // A teacher can list all reports.
+      allow list: if isTeacher();
       
       // A child can create/update their own report.
       // The `studentId` in the document must match the authenticated user's UID (which is the document ID).
