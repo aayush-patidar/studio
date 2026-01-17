@@ -6,9 +6,9 @@
       "type": "object",
       "description": "Represents a user of the Akshar AI platform.",
       "properties": {
-        "id": {
+        "uid": {
           "type": "string",
-          "description": "Unique identifier for the user entity."
+          "description": "Unique identifier for the user entity (matches Firebase Auth UID)."
         },
         "name": {
           "type": "string",
@@ -25,7 +25,7 @@
         }
       },
       "required": [
-        "id",
+        "uid",
         "name",
         "role"
       ]
@@ -40,9 +40,9 @@
           "type": "string",
           "description": "Unique identifier for the session entity."
         },
-        "userId": {
+        "uid": {
           "type": "string",
-          "description": "Reference to User. (Relationship: User 1:N Session)"
+          "description": "The UID of the user who this session belongs to."
         },
         "errors": {
           "type": "number",
@@ -64,7 +64,7 @@
       },
       "required": [
         "id",
-        "userId",
+        "uid",
         "errors",
         "avgLatency",
         "phonemeScore",
@@ -158,7 +158,8 @@
   "auth": {
     "providers": [
       "password",
-      "anonymous"
+      "anonymous",
+      "google.com"
     ]
   },
   "firestore": {
@@ -170,76 +171,30 @@
           "schema": {
             "$ref": "#/backend/entities/User"
           },
-          "description": "Stores user information, including role (Teacher or Child).",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier for the user."
-            }
-          ]
+          "description": "Stores user profile information for all users (Teachers and Children)."
         }
       },
       {
-        "path": "/users/{userId}/sessions/{sessionId}",
+        "path": "/sessions/{sessionId}",
         "definition": {
           "entityName": "Session",
           "schema": {
             "$ref": "#/backend/entities/Session"
           },
-          "description": "Stores learning session data for each child user. Includes denormalized 'userId' for authorization independence.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier for the user who owns the session."
-            },
-            {
-              "name": "sessionId",
-              "description": "The unique identifier for the session."
-            }
-          ]
+          "description": "Stores learning session data for child users. Contains a 'uid' field for ownership."
         }
       },
       {
-        "path": "/teachers/{teacherId}/students/{studentId}",
-        "definition": {
-          "entityName": "Student",
-          "schema": {
-            "$ref": "#/backend/entities/Student"
-          },
-          "description": "Stores student data for each teacher.  Teachers own the student documents. Denormalized teacherId available.",
-          "params": [
-            {
-              "name": "teacherId",
-              "description": "The unique identifier for the teacher."
-            },
-            {
-              "name": "studentId",
-              "description": "The unique identifier for the student."
-            }
-          ]
-        }
-      },
-      {
-        "path": "/teachers/{teacherId}/students/{studentId}/report",
+        "path": "/reports/{userId}",
         "definition": {
           "entityName": "Report",
           "schema": {
             "$ref": "#/backend/entities/Report"
           },
-          "description": "Stores dyslexia risk reports for students, linked to a specific student.  Teacher owns the report document.",
-          "params": [
-            {
-              "name": "teacherId",
-              "description": "The unique identifier for the teacher."
-            },
-            {
-              "name": "studentId",
-              "description": "The unique identifier for the student."
-            }
-          ]
+          "description": "Stores the latest dyslexia risk report for a student, keyed by the student's UID."
         }
       }
     ],
-    "reasoning": "The Firestore data structure is designed to address the application's requirements for user authentication, role-based access control, session management, student data, and dyslexia risk reports. The structure emphasizes authorization independence and supports efficient data retrieval and security rule enforcement. The primary strategy to achieve authorization independence is denormalization, where relevant authorization data (e.g., teacher-student relationships) is copied into documents where it's needed, avoiding costly and insecure `get()` calls in security rules.\n\n**Authorization Independence (Denormalization):**\n*   The `sessions` subcollection under each user denormalizes the `userId` field, indicating ownership. This enables direct rule-based authorization without needing to `get()` the parent user document.\n*   The student documents under the teacher documents enable atomic operations since the teacher owns those. The report document is under the student document, to ensure only that student or the teacher can access that report.\n\n**QAPs (Queryability and Protection):**\n*   The segregation of data based on user role (`users/{userId}`, `users/{userId}/sessions/{sessionId}`) ensures that list operations are secure because each collection contains data with uniform access control requirements.\n*   The structure avoids mixing data with different access needs in the same collection. For example, child and teacher data are stored separately, preventing the need for complex filtering logic in security rules."
+    "reasoning": "A flat data structure is used for simplicity. 'users' stores all user profiles. 'sessions' stores all learning sessions, with a 'uid' for ownership. 'reports' stores the latest report per student, keyed by the student's UID. This facilitates querying and securing data based on user roles and ownership."
   }
 }

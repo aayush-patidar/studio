@@ -6,7 +6,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Volume2, Mic, Check, HelpCircle } from 'lucide-react';
-import { useFirestore } from '@/firebase';
+import { useFirestore, errorEmitter, FirestorePermissionError } from '@/firebase';
 import { addDoc, collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { generateStudentProfileRiskReport } from '@/ai/flows/generate-student-profile-risk-report';
 
@@ -44,7 +44,7 @@ export default function ChildPage() {
   };
 
   const handleFinishSession = async () => {
-    if (!user) return;
+    if (!user || !firestore) return;
     setLoading(true);
 
     const avgLatency = attempts > 0 ? (totalResponseTime / attempts) / 1000 : 0;
@@ -62,8 +62,17 @@ export default function ChildPage() {
           ...sessionData,
           createdAt: serverTimestamp(),
       };
-
-      const sessionRef = await addDoc(collection(firestore, 'sessions'), sessionWithTimestamp);
+      
+      const sessionsCollection = collection(firestore, 'sessions');
+      const sessionRef = await addDoc(sessionsCollection, sessionWithTimestamp)
+        .catch((serverError) => {
+            errorEmitter.emit('permission-error', new FirestorePermissionError({
+                path: sessionsCollection.path,
+                operation: 'create',
+                requestResourceData: sessionWithTimestamp,
+            }));
+            throw serverError; // Re-throw to be caught by outer try/catch
+        });
       
       const reportInput = {
           uid: sessionData.uid,
@@ -80,8 +89,17 @@ export default function ChildPage() {
           createdAt: serverTimestamp(),
           sessionId: sessionRef.id,
       }
-
-      await setDoc(doc(firestore, 'reports', sessionData.uid), reportWithTimestamp);
+      
+      const reportDocRef = doc(firestore, 'reports', sessionData.uid);
+      await setDoc(reportDocRef, reportWithTimestamp, { merge: true })
+        .catch(serverError => {
+            errorEmitter.emit('permission-error', new FirestorePermissionError({
+                path: reportDocRef.path,
+                operation: 'update', // Using merge, so it's an update/create
+                requestResourceData: reportWithTimestamp,
+            }));
+            throw serverError;
+        });
       
       toast({
         title: "Session complete!",

@@ -1,14 +1,49 @@
+'use client';
+
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { getStudentWithReport } from '@/lib/data';
+import { notFound, useParams } from 'next/navigation';
+import { useDoc, useFirestore, useMemoFirebase } from '@/firebase';
+import { doc } from 'firebase/firestore';
+import { useMemo } from 'react';
+
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Target, Bot, BookCheck, ListChecks, Printer } from 'lucide-react';
+import { ArrowLeft, Target, Bot, Loader2 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
 import { TeachingPlanGenerator } from '../_components/teaching-plan-generator';
-import type { Student, DyslexiaRiskReport } from '@/lib/types';
+import type { Student, DyslexiaRiskReport, UserProfile } from '@/lib/types';
+
+
+function useStudentWithReport(studentId: string | null) {
+  const firestore = useFirestore();
+
+  const studentDocRef = useMemoFirebase(() => {
+    if (!firestore || !studentId) return null;
+    return doc(firestore, 'users', studentId);
+  }, [firestore, studentId]);
+  const { data: studentProfile, isLoading: isLoadingProfile } = useDoc<UserProfile>(studentDocRef);
+
+  const reportDocRef = useMemoFirebase(() => {
+    if (!firestore || !studentId) return null;
+    return doc(firestore, 'reports', studentId);
+  }, [firestore, studentId]);
+  const { data: report, isLoading: isLoadingReport } = useDoc<DyslexiaRiskReport>(reportDocRef);
+
+  const student = useMemo<Student | null>(() => {
+    if (!studentProfile) return null;
+
+    return {
+      ...studentProfile,
+      role: 'Child',
+      report: report || undefined,
+    };
+  }, [studentProfile, report]);
+
+  return { student, isLoading: isLoadingProfile || isLoadingReport };
+}
+
 
 function RiskDisplay({ score }: { score: number }) {
   let color = "text-green-600";
@@ -37,6 +72,7 @@ function ReportDetails({ report }: { report: DyslexiaRiskReport }) {
         <Card>
             <CardHeader>
                 <CardTitle className="flex items-center gap-2"><Target /> Dyslexia Risk Report</CardTitle>
+                 <CardDescription>Generated on {report.createdAt.toDate().toLocaleDateString()}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
@@ -45,7 +81,6 @@ function ReportDetails({ report }: { report: DyslexiaRiskReport }) {
                     </div>
                     <div className="md:col-span-2 space-y-2">
                         <p><strong>Confidence:</strong> {report.confidence}%</p>
-                        <p className="text-sm text-muted-foreground">Assessment generated on {report.createdAt.toDate().toLocaleDateString()}</p>
                     </div>
                 </div>
 
@@ -88,8 +123,12 @@ function TeachingPlan({ student }: { student: Student }) {
 }
 
 
-export default async function StudentProfilePage({ params }: { params: { id: string } }) {
-  const student = await getStudentWithReport(params.id);
+export default function StudentProfilePage({ params }: { params: { id: string } }) {
+  const { student, isLoading } = useStudentWithReport(params.id);
+
+  if (isLoading) {
+    return <div className="container mx-auto py-10 flex justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+  }
 
   if (!student) {
     notFound();
@@ -108,7 +147,7 @@ export default async function StudentProfilePage({ params }: { params: { id: str
         </Avatar>
         <div>
             <h1 className="text-3xl font-bold font-headline">{student.name}</h1>
-            <p className="text-muted-foreground">{student.age} years old • {student.language}</p>
+            <p className="text-muted-foreground">{student.age || 'N/A'} years old • {student.language || 'N/A'}</p>
         </div>
       </div>
 
