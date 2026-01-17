@@ -3,17 +3,19 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { selectRole } from '@/lib/actions';
-import type { UserRole } from '@/lib/types';
+import type { UserProfile, UserRole } from '@/lib/types';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { User, BookUser, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Logo } from '@/components/logo';
+import { useFirestore } from '@/firebase';
+import { doc, setDoc } from 'firebase/firestore';
 
 export default function RoleSelectionPage() {
   const { user, isFirstLogin } = useAuth();
+  const firestore = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
@@ -27,10 +29,22 @@ export default function RoleSelectionPage() {
   }
 
   const handleRoleSelect = async (role: UserRole) => {
+    if (!user) {
+        toast({ variant: 'destructive', title: 'Error', description: 'You must be logged in to select a role.'});
+        return;
+    }
     setLoading(true);
     setSelectedRole(role);
+
+    const userProfile: UserProfile = {
+        uid: user.uid,
+        email: user.email,
+        name: user.displayName,
+        role,
+    };
+
     try {
-      await selectRole(role);
+      await setDoc(doc(firestore, 'users', user.uid), userProfile);
       toast({
         title: 'Role selected!',
         description: `You are now registered as a ${role}.`,

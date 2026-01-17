@@ -1,7 +1,7 @@
 'use client';
 
 import { useAuth } from '@/hooks/use-auth';
-import { auth } from '@/lib/firebase';
+import { useAuth as useFirebaseAuth } from '@/firebase';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,7 +17,7 @@ import { BookOpenText, LogOut, User } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 function UserAvatar() {
-  const { user, userProfile } = useAuth();
+  const { user } = useAuth();
   const fallback = user?.displayName?.charAt(0) || <User className="h-5 w-5" />;
   
   return (
@@ -30,7 +30,8 @@ function UserAvatar() {
 
 
 export function AppHeader() {
-  const { user, userProfile } = useAuth();
+  const { user } = useAuth();
+  const auth = useFirebaseAuth();
   const router = useRouter();
 
   const handleLogout = async () => {
@@ -46,7 +47,7 @@ export function AppHeader() {
           <span className="font-headline text-lg">Akshar AI</span>
         </Link>
         <div className="flex items-center gap-4">
-          {user && userProfile && (
+          {user && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="relative h-8 w-8 rounded-full">

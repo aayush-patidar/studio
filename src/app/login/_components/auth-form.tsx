@@ -11,7 +11,7 @@ import {
   GoogleAuthProvider,
   updateProfile,
 } from 'firebase/auth';
-import { auth } from '@/lib/firebase';
+import { useAuth as useFirebaseAuth } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -68,6 +68,7 @@ export function AuthForm() {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('signin');
   const { toast } = useToast();
+  const auth = useFirebaseAuth();
 
   const signUpForm = useForm<SignUpValues>({ resolver: zodResolver(signUpSchema) });
   const signInForm = useForm<SignInValues>({ resolver: zodResolver(signInSchema) });

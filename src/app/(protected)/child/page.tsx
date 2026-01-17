@@ -4,12 +4,15 @@ import { useState, useMemo } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { finishSessionAndGenerateReport } from '@/lib/actions';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Volume2, Mic, Check, HelpCircle } from 'lucide-react';
+import { useFirestore } from '@/firebase';
+import { addDoc, collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { generateStudentProfileRiskReport } from '@/ai/flows/generate-student-profile-risk-report';
 
 export default function ChildPage() {
-  const { user, userProfile } = useAuth();
+  const { user } = useAuth();
+  const firestore = useFirestore();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [sessionStarted, setSessionStarted] = useState(false);
@@ -55,13 +58,38 @@ export default function ChildPage() {
     };
     
     try {
-      await finishSessionAndGenerateReport(sessionData);
+      const sessionWithTimestamp = {
+          ...sessionData,
+          createdAt: serverTimestamp(),
+      };
+
+      const sessionRef = await addDoc(collection(firestore, 'sessions'), sessionWithTimestamp);
+      
+      const reportInput = {
+          uid: sessionData.uid,
+          errors: sessionData.errors,
+          avgLatency: sessionData.avgLatency,
+          phonemeScore: sessionData.phonemeScore,
+      };
+
+      const report = await generateStudentProfileRiskReport(reportInput);
+
+      const reportWithTimestamp = {
+          ...report,
+          studentId: sessionData.uid,
+          createdAt: serverTimestamp(),
+          sessionId: sessionRef.id,
+      }
+
+      await setDoc(doc(firestore, 'reports', sessionData.uid), reportWithTimestamp);
+      
       toast({
         title: "Session complete!",
         description: "Your progress has been saved.",
       });
       setSessionStarted(false);
     } catch (error) {
+      console.error("Error finishing session", error)
       toast({
         variant: 'destructive',
         title: "Oh no!",
@@ -73,8 +101,8 @@ export default function ChildPage() {
   };
 
   const welcomeMessage = useMemo(() => {
-    return userProfile?.name ? `Hi ${userProfile.name.split(' ')[0]}, I’m Mitra 👋` : "Hi there, I'm Mitra 👋";
-  }, [userProfile]);
+    return user?.displayName ? `Hi ${user.displayName.split(' ')[0]}, I’m Mitra 👋` : "Hi there, I'm Mitra 👋";
+  }, [user]);
 
   return (
     <div className="container mx-auto flex h-full flex-col items-center justify-center p-4">
