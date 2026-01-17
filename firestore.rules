@@ -12,54 +12,28 @@ service cloud.firestore {
     }
 
     function isTeacher() {
-      // Check the user's role from their profile in the /users collection
       return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Teacher';
     }
 
     match /users/{userId} {
-      // A user can read their own profile.
-      // A teacher can read any user's profile.
       allow get: if isOwner(userId) || isTeacher();
-
-      // Teachers can list all users to find students. The query must filter for 'Child' role on the client.
       allow list: if isTeacher();
-      
-      // A user can create and update their own profile.
-      // The `uid` in the document must match the authenticated user's UID.
       allow write: if isOwner(userId) && request.resource.data.uid == userId;
-      
       allow delete: if false;
     }
 
     match /sessions/{sessionId} {
-      // A child can read their own sessions.
-      // A teacher can read any session.
       allow get: if isOwner(resource.data.uid) || isTeacher();
-      
-      // A child can list their own sessions (requires a client-side where clause on 'uid').
-      // A teacher can list all sessions (requires client-side filtering/querying).
       allow list: if isSignedIn();
-      
-      // A child can create a session for themselves.
       allow create: if isOwner(request.resource.data.uid);
-      
-      // A child can update or delete their own session.
       allow update, delete: if isOwner(resource.data.uid);
     }
     
-    match /reports/{userId} {
-      // A user can read their own report.
-      // A teacher can read any student's report.
-      allow get: if isOwner(userId) || isTeacher();
-      
-      // A teacher can list all reports.
+    match /reports/{reportId} {
+      allow get: if isOwner(resource.data.uid) || isTeacher();
       allow list: if isTeacher();
-      
-      // A child can create/update their own report.
-      // The `studentId` in the document must match the authenticated user's UID (which is the document ID).
-      allow write: if isOwner(userId) && request.resource.data.studentId == userId;
-      
-      allow delete: if isOwner(userId);
+      allow create: if isOwner(request.resource.data.uid);
+      allow update, delete: if isOwner(resource.data.uid);
     }
   }
 }

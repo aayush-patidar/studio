@@ -36,13 +36,13 @@
       "type": "object",
       "description": "Represents a learning session for a child user.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the session entity."
-        },
         "uid": {
           "type": "string",
           "description": "The UID of the user who this session belongs to."
+        },
+        "attempts": {
+          "type": "number",
+          "description": "Number of attempts made during the session."
         },
         "errors": {
           "type": "number",
@@ -56,6 +56,10 @@
           "type": "number",
           "description": "Phoneme score achieved during the session."
         },
+        "eyeFocusScore": {
+          "type": "number",
+          "description": "Eye focus score achieved during the session."
+        },
         "createdAt": {
           "type": "string",
           "description": "Timestamp indicating when the session was created.",
@@ -63,52 +67,13 @@
         }
       },
       "required": [
-        "id",
         "uid",
+        "attempts",
         "errors",
         "avgLatency",
         "phonemeScore",
+        "eyeFocusScore",
         "createdAt"
-      ]
-    },
-    "Student": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Student",
-      "type": "object",
-      "description": "Represents a student in the teacher dashboard.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the student entity."
-        },
-        "name": {
-          "type": "string",
-          "description": "Student's name."
-        },
-        "age": {
-          "type": "number",
-          "description": "Student's age."
-        },
-        "language": {
-          "type": "string",
-          "description": "Student's primary language."
-        },
-        "risk": {
-          "type": "string",
-          "description": "Student's dyslexia risk level (e.g., High, Medium, Low)."
-        },
-        "confidence": {
-          "type": "number",
-          "description": "Student's confidence level (%)."
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "age",
-        "language",
-        "risk",
-        "confidence"
       ]
     },
     "Report": {
@@ -117,20 +82,25 @@
       "type": "object",
       "description": "Represents a dyslexia risk report for a student.",
       "properties": {
-        "id": {
+        "uid": {
           "type": "string",
-          "description": "Unique identifier for the report entity."
+          "description": "The student's user ID."
         },
-        "studentId": {
+        "sessionId": {
           "type": "string",
-          "description": "Reference to Student. (Relationship: Student 1:1 Report)"
+          "description": "Reference to the Session document."
         },
         "riskScore": {
           "type": "number",
           "description": "Dyslexia risk score (0-100)."
         },
+        "riskLevel": {
+          "type": "string",
+          "enum": ["High", "Medium", "Low"],
+          "description": "Calculated risk level."
+        },
         "confidence": {
-          "type": "number",
+          "type": "string",
           "description": "Confidence level (%) in the risk score."
         },
         "indicators": {
@@ -143,15 +113,22 @@
         "recommendation": {
           "type": "string",
           "description": "Recommendation text based on the risk report."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the report was created.",
+          "format": "date-time"
         }
       },
       "required": [
-        "id",
-        "studentId",
+        "uid",
+        "sessionId",
         "riskScore",
+        "riskLevel",
         "confidence",
         "indicators",
-        "recommendation"
+        "recommendation",
+        "createdAt"
       ]
     }
   },
@@ -167,9 +144,8 @@
       {
         "path": "/users/{userId}",
         "definition": {
-          "entityName": "User",
           "schema": {
-            "$ref": "#/backend/entities/User"
+            "$ref": "#/entities/User"
           },
           "description": "Stores user profile information for all users (Teachers and Children)."
         }
@@ -177,24 +153,21 @@
       {
         "path": "/sessions/{sessionId}",
         "definition": {
-          "entityName": "Session",
           "schema": {
-            "$ref": "#/backend/entities/Session"
+            "$ref": "#/entities/Session"
           },
           "description": "Stores learning session data for child users. Contains a 'uid' field for ownership."
         }
       },
       {
-        "path": "/reports/{userId}",
+        "path": "/reports/{reportId}",
         "definition": {
-          "entityName": "Report",
           "schema": {
-            "$ref": "#/backend/entities/Report"
+            "$ref": "#/entities/Report"
           },
-          "description": "Stores the latest dyslexia risk report for a student, keyed by the student's UID."
+          "description": "Stores dyslexia risk reports for students. Contains a 'uid' field for ownership."
         }
       }
-    ],
-    "reasoning": "A flat data structure is used for simplicity. 'users' stores all user profiles. 'sessions' stores all learning sessions, with a 'uid' for ownership. 'reports' stores the latest report per student, keyed by the student's UID. This facilitates querying and securing data based on user roles and ownership."
+    ]
   }
 }

@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { notFound, useParams } from 'next/navigation';
-import { useDoc, useFirestore, useMemoFirebase } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { useDoc, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { doc, collection, query, where, orderBy, limit } from 'firebase/firestore';
 import { useMemo } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -25,11 +25,14 @@ function useStudentWithReport(studentId: string | null) {
   }, [firestore, studentId]);
   const { data: studentProfile, isLoading: isLoadingProfile } = useDoc<UserProfile>(studentDocRef);
 
-  const reportDocRef = useMemoFirebase(() => {
+  const reportQuery = useMemoFirebase(() => {
     if (!firestore || !studentId) return null;
-    return doc(firestore, 'reports', studentId);
+    return query(collection(firestore, 'reports'), where('uid', '==', studentId), orderBy('createdAt', 'desc'), limit(1));
   }, [firestore, studentId]);
-  const { data: report, isLoading: isLoadingReport } = useDoc<DyslexiaRiskReport>(reportDocRef);
+
+  const { data: reports, isLoading: isLoadingReport } = useCollection<DyslexiaRiskReport>(reportQuery);
+  
+  const report = useMemo(() => (reports && reports.length > 0 ? reports[0] : undefined), [reports]);
 
   const student = useMemo<Student | null>(() => {
     if (!studentProfile) return null;
@@ -37,7 +40,7 @@ function useStudentWithReport(studentId: string | null) {
     return {
       ...studentProfile,
       role: 'Child',
-      report: report || undefined,
+      report: report,
     };
   }, [studentProfile, report]);
 
@@ -80,7 +83,8 @@ function ReportDetails({ report }: { report: DyslexiaRiskReport }) {
                         <RiskDisplay score={report.riskScore} />
                     </div>
                     <div className="md:col-span-2 space-y-2">
-                        <p><strong>Confidence:</strong> {report.confidence}%</p>
+                        <p><strong>Confidence:</strong> {report.confidence}</p>
+                        <p><strong>Risk Level:</strong> <Badge variant={report.riskLevel === 'High' ? 'destructive' : report.riskLevel === 'Medium' ? 'secondary' : 'default'}>{report.riskLevel}</Badge></p>
                     </div>
                 </div>
 

@@ -27,7 +27,16 @@ function useStudentsWithReports() {
   const students = useMemo(() => {
     if (!studentProfiles) return null;
     
-    const reportsMap = reports ? new Map(reports.map(report => [report.studentId, report])) : new Map();
+    const reportsMap = new Map<string, DyslexiaRiskReport>();
+    if (reports) {
+      // Sort reports by date to find the latest one for each student
+      const sortedReports = [...reports].sort((a,b) => b.createdAt.toMillis() - a.createdAt.toMillis());
+      for (const report of sortedReports) {
+        if (!reportsMap.has(report.uid)) {
+          reportsMap.set(report.uid, report);
+        }
+      }
+    }
     
     return studentProfiles.map(profile => ({
       ...profile,

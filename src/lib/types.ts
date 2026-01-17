@@ -19,19 +19,22 @@ export type Student = UserProfile & {
 export type Session = {
   id?: string;
   uid: string;
+  attempts: number;
   errors: number;
   avgLatency: number;
   phonemeScore: number;
+  eyeFocusScore: number;
   createdAt: Timestamp;
 };
 
 export type DyslexiaRiskReport = {
   id?: string;
-  studentId: string;
+  uid: string;
+  sessionId: string;
   riskScore: number;
-  confidence: number;
+  riskLevel: 'High' | 'Medium' | 'Low';
+  confidence: string;
   indicators: string[];
   recommendation: string;
   createdAt: Timestamp;
-  sessionId: string;
 };
