@@ -1,0 +1,245 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user of the Akshar AI platform.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the user entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "The user's name."
+        },
+        "role": {
+          "type": "string",
+          "description": "The user's role (Teacher or Child)."
+        },
+        "email": {
+          "type": "string",
+          "description": "The user's email address.",
+          "format": "email"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "role"
+      ]
+    },
+    "Session": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Session",
+      "type": "object",
+      "description": "Represents a learning session for a child user.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the session entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:N Session)"
+        },
+        "errors": {
+          "type": "number",
+          "description": "Number of errors made during the session."
+        },
+        "avgLatency": {
+          "type": "number",
+          "description": "Average response time (latency) during the session."
+        },
+        "phonemeScore": {
+          "type": "number",
+          "description": "Phoneme score achieved during the session."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the session was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "errors",
+        "avgLatency",
+        "phonemeScore",
+        "createdAt"
+      ]
+    },
+    "Student": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Student",
+      "type": "object",
+      "description": "Represents a student in the teacher dashboard.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the student entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "Student's name."
+        },
+        "age": {
+          "type": "number",
+          "description": "Student's age."
+        },
+        "language": {
+          "type": "string",
+          "description": "Student's primary language."
+        },
+        "risk": {
+          "type": "string",
+          "description": "Student's dyslexia risk level (e.g., High, Medium, Low)."
+        },
+        "confidence": {
+          "type": "number",
+          "description": "Student's confidence level (%)."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "age",
+        "language",
+        "risk",
+        "confidence"
+      ]
+    },
+    "Report": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Report",
+      "type": "object",
+      "description": "Represents a dyslexia risk report for a student.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the report entity."
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Reference to Student. (Relationship: Student 1:1 Report)"
+        },
+        "riskScore": {
+          "type": "number",
+          "description": "Dyslexia risk score (0-100)."
+        },
+        "confidence": {
+          "type": "number",
+          "description": "Confidence level (%) in the risk score."
+        },
+        "indicators": {
+          "type": "array",
+          "description": "List of indicators contributing to the risk score.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "recommendation": {
+          "type": "string",
+          "description": "Recommendation text based on the risk report."
+        }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "riskScore",
+        "confidence",
+        "indicators",
+        "recommendation"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user information, including role (Teacher or Child).",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/sessions/{sessionId}",
+        "definition": {
+          "entityName": "Session",
+          "schema": {
+            "$ref": "#/backend/entities/Session"
+          },
+          "description": "Stores learning session data for each child user. Includes denormalized 'userId' for authorization independence.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user who owns the session."
+            },
+            {
+              "name": "sessionId",
+              "description": "The unique identifier for the session."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/teachers/{teacherId}/students/{studentId}",
+        "definition": {
+          "entityName": "Student",
+          "schema": {
+            "$ref": "#/backend/entities/Student"
+          },
+          "description": "Stores student data for each teacher.  Teachers own the student documents. Denormalized teacherId available.",
+          "params": [
+            {
+              "name": "teacherId",
+              "description": "The unique identifier for the teacher."
+            },
+            {
+              "name": "studentId",
+              "description": "The unique identifier for the student."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/teachers/{teacherId}/students/{studentId}/report",
+        "definition": {
+          "entityName": "Report",
+          "schema": {
+            "$ref": "#/backend/entities/Report"
+          },
+          "description": "Stores dyslexia risk reports for students, linked to a specific student.  Teacher owns the report document.",
+          "params": [
+            {
+              "name": "teacherId",
+              "description": "The unique identifier for the teacher."
+            },
+            {
+              "name": "studentId",
+              "description": "The unique identifier for the student."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore data structure is designed to address the application's requirements for user authentication, role-based access control, session management, student data, and dyslexia risk reports. The structure emphasizes authorization independence and supports efficient data retrieval and security rule enforcement. The primary strategy to achieve authorization independence is denormalization, where relevant authorization data (e.g., teacher-student relationships) is copied into documents where it's needed, avoiding costly and insecure `get()` calls in security rules.\n\n**Authorization Independence (Denormalization):**\n*   The `sessions` subcollection under each user denormalizes the `userId` field, indicating ownership. This enables direct rule-based authorization without needing to `get()` the parent user document.\n*   The student documents under the teacher documents enable atomic operations since the teacher owns those. The report document is under the student document, to ensure only that student or the teacher can access that report.\n\n**QAPs (Queryability and Protection):**\n*   The segregation of data based on user role (`users/{userId}`, `users/{userId}/sessions/{sessionId}`) ensures that list operations are secure because each collection contains data with uniform access control requirements.\n*   The structure avoids mixing data with different access needs in the same collection. For example, child and teacher data are stored separately, preventing the need for complex filtering logic in security rules."
+  }
+}

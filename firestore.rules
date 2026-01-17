@@ -1,0 +1,196 @@
+rules_version = '2';
+
+/**
+ * @fileoverview Firebase Security Rules for the Akshar AI Platform.
+ *
+ * Core Philosophy:
+ * This ruleset implements a strict, user-centric security model. Access control is primarily
+ * determined by ownership. A user can only access their own data, and teachers can only access
+ * the data of students they manage. There are no global roles; all permissions are derived from
+ * the context of the data being accessed. The default security posture is to deny all access,
+ * with permissions explicitly granted on a per-collection basis.
+ *
+ * Data Structure:
+ * The data is organized into two main hierarchical trees to enforce separation of concerns:
+ * 1. /users/{userId}/... : This tree contains data directly owned by a user, such as their
+ *    profile and their learning sessions.
+ * 2. /teachers/{teacherId}/... : This tree contains data managed by a user with a 'Teacher'
+ *    role. A teacher's data includes their students and the corresponding dyslexia risk reports.
+ *
+ * Key Security Decisions:
+ * - No Global Reads: Listing users or teachers from the root of the database is disallowed
+ *   to protect user privacy.
+ * - Ownership is Paramount: All write operations (create, update, delete) are gated by
+ *   an ownership check. The user performing the action must be the owner of the document
+ *   or the data tree it resides in.
+ * - Structural Segregation: Teacher-managed data (students, reports) is stored in a
+ *   separate top-level collection (/teachers) from general user data (/users). This
+ *   prevents data leakage and simplifies list queries, as all documents within a teacher's
+ *   subcollection share the same owner.
+ *
+ * Denormalization for Authorization:
+ * To ensure performant and secure authorization checks, these rules rely on denormalization.
+ * Instead of using slow and costly `get()` calls to check parent documents for ownership,
+ * critical authorization fields are denormalized (copied) onto the documents being secured.
+ * - Session Ownership: Each document in `/users/{userId}/sessions` is expected to have a
+ *   `userId` field matching the `{userId}` from the path. This allows for fast, direct
+ *   validation without extra reads.
+ * - Path-Based Teacher Ownership: The path `/teachers/{teacherId}` itself acts as the
+ *   authorization mechanism. Rules for student and report documents simply check if the
+ *   requester's UID matches the `{teacherId}` in the path.
+ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --------------------------------------------------------------------
+    // Helper Functions
+    // --------------------------------------------------------------------
+
+    /**
+     * Returns true if the user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Returns true if the authenticated user's UID matches the provided userId.
+     * This is the primary function for checking resource ownership.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Returns true if the document exists and the user is the owner.
+     * Used for safe update and delete operations.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * Validates that the User document's internal `id` field matches the
+     * document ID from the path upon creation.
+     */
+    function isConsistentUserData(userId) {
+      return request.resource.data.id == userId;
+    }
+
+    /**
+     * Enforces immutability of the User's `id` field on update.
+     */
+    function isImmutableUserField() {
+      return request.resource.data.id == resource.data.id;
+    }
+
+    /**
+     * Validates that the Session document's internal `userId` field matches
+     * the owner's ID from the path upon creation.
+     */
+    function isConsistentSessionData(userId) {
+      return request.resource.data.userId == userId;
+    }
+
+    /**
+     * Enforces immutability of the Session's `userId` field on update.
+     */
+    function isImmutableSessionField() {
+      return request.resource.data.userId == resource.data.userId;
+    }
+
+    /**
+     * Validates that the Student document's internal `id` field matches
+     * the document ID from the path upon creation.
+     */
+    function isConsistentStudentData(studentId) {
+      return request.resource.data.id == studentId;
+    }
+
+    /**
+     * Enforces immutability of the Student's `id` field on update.
+     */
+    function isImmutableStudentField() {
+      return request.resource.data.id == resource.data.id;
+    }
+    
+    /**
+     * Validates that the Report document's internal `studentId` field matches
+     * the parent student's ID from the path upon creation.
+     */
+    function isConsistentReportData(studentId) {
+      return request.resource.data.studentId == studentId;
+    }
+
+    /**
+     * Enforces immutability of the Report's `studentId` field on update.
+     */
+    function isImmutableReportField() {
+      return request.resource.data.studentId == resource.data.studentId;
+    }
+
+    // --------------------------------------------------------------------
+    // Collection Rules
+    // --------------------------------------------------------------------
+
+    /**
+     * @description Controls access to a user's own profile document.
+     * @path /users/{userId}
+     * @allow (create) An authenticated user creating their own user document for the first time.
+     * @deny (create) An authenticated user trying to create a document for another user.
+     * @principle Enforces Self-Creation and Ownership for personal user data.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isConsistentUserData(userId);
+      allow update: if isExistingOwner(userId) && isImmutableUserField();
+      allow delete: if false;
+    }
+
+    /**
+     * @description Controls access to a user's learning session data.
+     * @path /users/{userId}/sessions/{sessionId}
+     * @allow (create) A signed-in user creating a new session document for themselves.
+     * @deny (get) A user trying to read another user's session data.
+     * @principle Restricts access to a user's own data tree and validates relational integrity.
+     */
+    match /users/{userId}/sessions/{sessionId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isConsistentSessionData(userId);
+      allow update: if isExistingOwner(userId) && isImmutableSessionField();
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Controls teacher access to the student records they manage.
+     * @path /teachers/{teacherId}/students/{studentId}
+     * @allow (list) A teacher listing all students under their management.
+     * @deny (update) A teacher trying to modify student records belonging to another teacher.
+     * @principle Enforces document ownership where the owner is a teacher managing their students.
+     */
+    match /teachers/{teacherId}/students/{studentId} {
+      allow get: if isOwner(teacherId);
+      allow list: if isOwner(teacherId);
+      allow create: if isOwner(teacherId) && isConsistentStudentData(studentId);
+      allow update: if isExistingOwner(teacherId) && isImmutableStudentField();
+      allow delete: if isExistingOwner(teacherId);
+    }
+
+    /**
+     * @description Controls teacher access to a specific student's dyslexia risk report.
+     * @path /teachers/{teacherId}/students/{studentId}/report
+     * @allow (get) A teacher retrieving the report for one of their students.
+     * @deny (create) A different teacher trying to create a report for a student not in their class.
+     * @principle Enforces nested ownership, ensuring only the managing teacher can access sensitive reports.
+     */
+    match /teachers/{teacherId}/students/{studentId}/report {
+      allow get: if isOwner(teacherId);
+      allow list: if false;
+      allow create: if isOwner(teacherId) && isConsistentReportData(studentId);
+      allow update: if isExistingOwner(teacherId) && isImmutableReportField();
+      allow delete: if isExistingOwner(teacherId);
+    }
+  }
+}
