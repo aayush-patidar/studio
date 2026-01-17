@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { Loader2, Volume2, Mic, Check, HelpCircle } from 'lucide-react';
 import { useFirestore, errorEmitter, FirestorePermissionError } from '@/firebase';
 import { addDoc, collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { generateStudentProfileRiskReport } from '@/ai/flows/generate-student-profile-risk-report';
+import { textToSpeech } from '@/ai/flows/text-to-speech';
 
 export default function ChildPage() {
   const { user } = useAuth();
@@ -20,8 +21,107 @@ export default function ChildPage() {
   const [errors, setErrors] = useState(0);
   const [startTime, setStartTime] = useState(0);
   const [totalResponseTime, setTotalResponseTime] = useState(0);
+
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const audioRef = useRef<HTMLAudioElement>(null);
+
+  const [isRecording, setIsRecording] = useState(false);
+  const recognitionRef = useRef<any>(null);
   
   const currentLetter = "क";
+
+  useEffect(() => {
+    // Check if window is defined (we are on the client)
+    if (typeof window === 'undefined') return;
+
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    
+    if (SpeechRecognition) {
+        recognitionRef.current = new SpeechRecognition();
+        const recognition = recognitionRef.current;
+        recognition.continuous = false;
+        recognition.lang = 'hi-IN';
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+
+        recognition.onresult = (event: any) => {
+            const currentTranscript = event.results[0][0].transcript;
+            if (currentTranscript.trim() === currentLetter) {
+                toast({ title: "Correct!", description: `You said "${currentTranscript}"` });
+                handleInteraction(false);
+            } else {
+                toast({ variant: 'destructive', title: "Try Again!", description: `You said "${currentTranscript}", but the letter is "${currentLetter}"` });
+                handleInteraction(true);
+            }
+            setIsRecording(false);
+        };
+
+        recognition.onerror = (event: any) => {
+            console.error('Speech recognition error', event.error);
+            let description = 'An error occurred during speech recognition.';
+            if (event.error === 'not-allowed' || event.error === 'permission-denied') {
+                description = 'Microphone access denied. Please allow microphone access in your browser settings.';
+            } else if (event.error === 'no-speech') {
+                description = 'No speech was detected. Please try again.';
+            }
+            toast({
+                variant: 'destructive',
+                title: 'Recognition Error',
+                description: description,
+            });
+            setIsRecording(false);
+        };
+        
+        recognition.onend = () => {
+            if (isRecording) {
+                setIsRecording(false);
+            }
+        };
+    }
+  }, []); // Run only once on mount.
+
+
+  useEffect(() => {
+    if (audioUrl && audioRef.current) {
+        audioRef.current.play().catch(e => console.error("Error playing audio", e));
+    }
+  }, [audioUrl]);
+
+  const handleHearSound = async () => {
+    setIsSpeaking(true);
+    try {
+        const response = await textToSpeech(currentLetter);
+        setAudioUrl(response.media);
+    } catch (error) {
+        console.error("Error generating speech", error);
+        toast({
+            variant: 'destructive',
+            title: 'Oops!',
+            description: 'Could not generate audio for the letter.',
+        });
+    } finally {
+        setIsSpeaking(false);
+    }
+  };
+
+  const handleSpeak = () => {
+    if (!recognitionRef.current) {
+        toast({
+            variant: 'destructive',
+            title: 'Not Supported',
+            description: 'Speech recognition is not supported in your browser.',
+        });
+        return;
+    }
+    if (isRecording) {
+        recognitionRef.current.stop();
+        setIsRecording(false);
+        return;
+    }
+    setIsRecording(true);
+    recognitionRef.current.start();
+  };
 
   const startSession = () => {
     setSessionStarted(true);
@@ -147,8 +247,12 @@ export default function ChildPage() {
                 <span className="text-9xl font-bold text-primary">{currentLetter}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
-                <Button variant="outline" size="lg"><Volume2 className="mr-2"/> Hear Sound</Button>
-                <Button variant="outline" size="lg"><Mic className="mr-2"/> Speak</Button>
+                <Button variant="outline" size="lg" onClick={handleHearSound} disabled={isSpeaking}>
+                    {isSpeaking ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Volume2 className="mr-2"/>} Hear Sound
+                </Button>
+                <Button variant="outline" size="lg" onClick={handleSpeak} disabled={isSpeaking}>
+                    {isRecording ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Mic className="mr-2"/>} {isRecording ? 'Stop' : 'Speak'}
+                </Button>
                 <Button variant="secondary" size="lg" className="bg-green-100 text-green-800 hover:bg-green-200" onClick={() => handleInteraction(false)}><Check className="mr-2"/> I Got It</Button>
                 <Button variant="secondary" size="lg" className="bg-red-100 text-red-800 hover:bg-red-200" onClick={() => handleInteraction(true)}><HelpCircle className="mr-2"/> I'm Stuck</Button>
                 </div>
@@ -162,6 +266,7 @@ export default function ChildPage() {
             </Card>
         )}
       </div>
+      <audio ref={audioRef} src={audioUrl || ''} />
     </div>
   );
 }
